@@ -118,18 +118,9 @@ feature は `json` / `query` / `rustls`。
 | macOS のビルド（依存だけ再コンパイル） | 17.2 秒 |
 | Linux（`ubuntu-latest`）の CI ジョブ | 1 分 45 秒。**`aws-lc-sys` の build.rs は追加セットアップなしに通る** |
 
-**`aws-lc-rs` / `aws-lc-sys` の版は lock でしか固定していない。** `Cargo.toml` に
-書いているのは `reqwest` だけで、そこから引かれる `aws-lc-*` は `^1.x` / `^0.x` の
-範囲。14 日ルールを手で数えたのは**この PR で新規に入ったときだけ**で、以後の更新は
-Renovate（`minimumReleaseAge: "2 weeks"`）に任せる。**人が
-`cargo update --workspace` を叩いた場合は誰も担保しない。**
+**`aws-lc-rs` / `aws-lc-sys` の版は lock でしか固定していない。** `Cargo.toml` に書いているのは `reqwest` だけで、そこから引かれる `aws-lc-*` は `^1.x` / `^0.x` の範囲。経過日数のルール（共有 Renovate config の `minimumReleaseAge`、7 days）を手で数えたのは**この PR で新規に入ったときだけ**で、以後の更新は Renovate に任せる。**人が `cargo update --workspace` を叩いた場合は誰も担保しない。**
 
-**任せた先にも穴がある。** Renovate の `lockFileMaintenance` は
-`minimumReleaseAge` を継承しないので、**`Cargo.toml` に書いた直接依存でも、
-キャレットの範囲内なら公開 14 日未満で lock に入る**。#81 が `reqwest` を
-0.13.5（公開 2026-09-08 20:55 UTC）に上げたのがそれで、2026-09-17 の時点で
-8.6 日だった。**担保しているのは「直接依存かどうか」ではなく、lock を書き換える
-側の設定のほう。**
+**任せた先にも穴がある。** Renovate の `lockFileMaintenance` は `minimumReleaseAge` を継承しないので、**`Cargo.toml` に書いた直接依存でも、キャレットの範囲内なら公開からの日数を数えずに lock に入る**。#81 が `reqwest` を 0.13.5（公開 2026-09-08 20:55 UTC）に上げたのがそれで、日数を見ないまま入っていた（2026-09-17 に 8.6 日）。**担保しているのは「直接依存かどうか」ではなく、lock を書き換える側の設定のほう。**
 
 - **認証付きリクエストは同時 4 本まで（`Semaphore`）。**
   **置くのはクライアントの中で、`Cmd` を N 本出す形にはできない** —— `JobTracker` は

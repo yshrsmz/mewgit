@@ -16,6 +16,8 @@ Status: 0.1, used by the author. See `docs/requirements.md` for the scope and
 
 - macOS or Linux
 - `git` 2.38.0 or later. mewgit refuses to start with an older one
+- Both SHA-1 and SHA-256 (`git init --object-format=sha256`) repositories work.
+  Some older `git` versions cannot stash in SHA-256 repositories (2.43.0 fails, 2.56.1 works)
 - `gh` 2.81.0 or later, logged in (`gh auth login`), for the GitHub features.
   Without it, the PR pane is disabled and the git features still work
 

@@ -79,9 +79,9 @@ use crate::auth::{
 use crate::git_exec::{ForkUpstream, GitOp, LocalBranch, PrCheckout, PrSource, Runner};
 use crate::git_exec::{RebaseAction, RebaseEntry};
 use crate::git_read::{
-    Branch, BranchList, Commit, CommitDetail, FileDiff, FileEntry, FileStatus, GitReadError, Hunk,
-    HunkLine, Inclusion, LineOrigin, Oid, PathStamp, RefIndex, Remote, RepoReader, RowlessHead,
-    Signature, StashEntry, Timestamp, Upstream, WorktreeSnapshot,
+    parse_oid, Branch, BranchList, Commit, CommitDetail, FileDiff, FileEntry, FileStatus,
+    GitReadError, Hunk, HunkLine, Inclusion, LineOrigin, Oid, PathStamp, RefIndex, Remote,
+    RepoReader, RowlessHead, Signature, StashEntry, Timestamp, Upstream, WorktreeSnapshot,
 };
 use crate::github::{GithubError, PrDetail, PrStatus, PullRequest, RateLimit, RefSpec, RepoRef};
 use secrecy::SecretString;
@@ -209,20 +209,34 @@ impl TestRepo {
         }
     }
 
+    /// SHA-256 のリポジトリを作る。ほかは [`init`](Self::init) と同じ。
+    ///
+    /// [`init`](Self::init) は形式を指定しないので、git と同じく `GIT_DEFAULT_HASH` に
+    /// 従う。CI はこれで全テストを SHA-256 でも流す（02 の「ID の形式」）。
+    pub fn init_sha256() -> Self {
+        Self {
+            sandbox: Sandbox::init(&["init", "-b", "main", "--object-format=sha256"]),
+        }
+    }
+
     /// `main` と `side` が `f` を違う中身で書き換えた形。`main` に居る状態で返す。
     ///
     /// `side` は 2 コミットで、1 つ目が `f` を、2 つ目が `g` を触る。`side` の 1 つ目を
     /// `main` に取り込む操作（cherry-pick / rebase / merge / am）はコンフリクトで止まり、
     /// 2 つ目は止まらない。返すのは `(1 つ目, 2 つ目)`。
     pub fn diverged() -> (Self, Oid, Oid) {
-        let repo = Self::init();
-        repo.commit_file("f", "base");
-        repo.git(&["switch", "-c", "side"]);
-        let first = repo.commit_file("f", "side");
-        let second = repo.commit_file("g", "side2");
-        repo.git(&["switch", "main"]);
-        repo.commit_file("f", "main");
-        (repo, first, second)
+        Self::init().diverge()
+    }
+
+    /// [`diverged`](Self::diverged) の形を、空のリポジトリの上に作る。
+    pub fn diverge(self) -> (Self, Oid, Oid) {
+        self.commit_file("f", "base");
+        self.git(&["switch", "-c", "side"]);
+        let first = self.commit_file("f", "side");
+        let second = self.commit_file("g", "side2");
+        self.git(&["switch", "main"]);
+        self.commit_file("f", "main");
+        (self, first, second)
     }
 
     /// ワークツリーのルート。
@@ -486,7 +500,7 @@ impl TestRepo {
     /// リビジョン指定を Oid に解決する。
     pub fn rev_parse(&self, rev: &str) -> Oid {
         let out = self.git(&["rev-parse", rev]);
-        Oid::from_str(&out).unwrap_or_else(|err| panic!("{rev} の Oid を読めませんでした: {err}"))
+        parse_oid(&out).unwrap_or_else(|err| panic!("{rev} の Oid を読めませんでした: {err}"))
     }
 
     /// `path` のいまの指紋（`RepoReader::path_stamp`）。ハンク操作の `expect` に渡す。

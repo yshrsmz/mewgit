@@ -3,8 +3,8 @@
 use std::fs;
 
 use mewgit_core::git_read::{
-    reword_message_path, BranchList, GitReadError, Head, InProgressOp, Inclusion, LogPage, Oid,
-    RefLabel, RefusedReword, RepoReader, Step, Upstream, UpstreamConfig,
+    parse_oid, reword_message_path, BranchList, DiffTarget, GitReadError, Head, InProgressOp,
+    Inclusion, LogPage, Oid, RefLabel, RefusedReword, RepoReader, Step, Upstream, UpstreamConfig,
 };
 use mewgit_core::test_util::{BareRepo, TestRepo};
 
@@ -35,6 +35,28 @@ fn open_rejects_a_bare_repository() {
     assert!(
         !err.to_string().contains("/ は"),
         "パスの末尾に区切りが残っています: {err}"
+    );
+}
+
+#[test]
+fn open_rejects_a_reftable_repository() {
+    // git 2.45 より前は reftable を作れないので、設定だけを書く。見るのは `open` の
+    // 判定で、ref は読まない。`files` と書いてあるものは通す。
+    let repo = TestRepo::init();
+    repo.git(&["config", "core.repositoryFormatVersion", "1"]);
+    let config = repo.path().join(".git/config");
+    let base = fs::read_to_string(&config).unwrap();
+    let open_as = |format: &str| {
+        let body = format!("{base}[extensions]\n\trefstorage = {format}\n");
+        fs::write(&config, body).unwrap();
+        RepoReader::open(repo.path())
+    };
+
+    assert!(open_as("files").is_ok());
+    let err = open_as("reftable").unwrap_err();
+    assert!(
+        matches!(&err, GitReadError::UnsupportedRefStorage { format, .. } if format == "reftable"),
+        "予期しないエラーです: {err:?}"
     );
 }
 
@@ -771,7 +793,7 @@ fn commit_detail_fails_for_an_oid_that_is_not_in_the_repository() {
     let reader = RepoReader::open(repo.path()).unwrap();
 
     let err = reader
-        .commit_detail(Oid::from_str("0000000000000000000000000000000000000001").unwrap())
+        .commit_detail(parse_oid("0000000000000000000000000000000000000001").unwrap())
         .unwrap_err();
 
     assert!(
@@ -912,8 +934,8 @@ fn branches_reports_the_upstream_and_how_far_it_diverged() {
     let repo = TestRepo::init();
     repo.commit("first");
     track_origin_main(&repo);
-    let base = repo.head_oid().to_string();
-    repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+    let base = repo.head_oid();
+    repo.git(&["update-ref", "refs/remotes/origin/main", &base.to_string()]);
     // ローカルだけを 2 つ進める。
     repo.commit("second");
     repo.commit("third");
@@ -929,7 +951,7 @@ fn branches_reports_the_upstream_and_how_far_it_diverged() {
         main.upstream,
         Some(Upstream {
             name: "origin/main".to_string(),
-            oid: base.parse().unwrap(),
+            oid: base,
             inclusion: Inclusion::Included,
         })
     );
@@ -1307,7 +1329,7 @@ fn refused_reword_does_not_create_a_missing_head_reflog() {
     );
 
     // reflog が在れば、同じ形を見分ける。
-    let zero = Oid::ZERO_SHA1;
+    let zero = "0".repeat(head.to_string().len());
     fs::create_dir(&logs).unwrap();
     fs::write(
         logs.join("HEAD"),
@@ -1533,4 +1555,92 @@ fn stashes_follows_the_index_shift_after_a_drop() {
         messages,
         [(0, "On main: c".to_string()), (1, "On main: a".to_string())]
     );
+}
+
+// ---- SHA-256 のリポジトリ（02 の「ID の形式」）。
+// 全テストを SHA-256 で流すのは CI（`GIT_DEFAULT_HASH=sha256`）。ここは手元の
+// 素の `cargo test` でも形式の取り違えが落ちるようにする。
+
+#[test]
+fn a_sha256_repository_is_read_with_full_length_ids() {
+    let (repo, first, second) = TestRepo::init_sha256().diverge();
+    assert_eq!(first.to_string().len(), 64, "fixture が SHA-256 ではない");
+    repo.write_worktree_file("f", b"staged\n");
+    repo.git(&["add", "f"]);
+    repo.write_worktree_file("f", b"unstaged\n");
+    repo.write_worktree_file("new", b"untracked\n");
+
+    let reader = RepoReader::open(repo.path()).unwrap();
+    let detail = reader.commit_detail(second).unwrap();
+    assert_eq!(detail.parents, [first]);
+    assert_eq!(reader.commit_files(second).unwrap().len(), 1);
+
+    let status = reader.status().unwrap();
+    assert_eq!(
+        (
+            status.staged.len(),
+            status.unstaged.len(),
+            status.untracked.len()
+        ),
+        (1, 1, 1)
+    );
+    // ハンク操作の守りは status と `path_stamp` の照合なので、揃わないと全部断られる。
+    for (path, stamp) in &status.stamps {
+        assert_eq!(*stamp, reader.path_stamp(path).unwrap(), "{path:?}");
+    }
+    let files = reader
+        .diff(DiffTarget::IndexVsWorktree(Some("f".into())))
+        .unwrap();
+    assert_eq!(files[0].hunks.len(), 1);
+}
+
+#[test]
+fn an_operation_in_progress_is_found_in_a_sha256_repository() {
+    // 64 桁を SHA-1 と読むと「進行中は無い」に化け、書き込みの拒否（01）が外れる。
+    let (repo, first, second) = TestRepo::init_sha256().diverge();
+    assert!(!repo.try_git(&["cherry-pick", &first.to_string()]));
+    assert_eq!(
+        progress_of(repo.path()),
+        Some(InProgressOp::CherryPick { oid: Some(first) })
+    );
+    repo.git(&["cherry-pick", "--abort"]);
+    assert!(!repo.try_git(&["merge", "side"]));
+    assert_eq!(
+        progress_of(repo.path()),
+        Some(InProgressOp::Merge { oid: second })
+    );
+}
+
+#[test]
+fn reading_never_writes_the_index_back() {
+    // libgit2 2.0 の status と diff は、既定では stat の古い項目を直して index を書く。
+    // 書くと git と `index.lock` を取り合い、指紋の index の mtime も動く。
+    let repo = TestRepo::init();
+    repo.commit_file("f", "one");
+    let index = repo.path().join(".git/index");
+    let snapshot = || {
+        (
+            fs::read(&index).unwrap(),
+            fs::metadata(&index).unwrap().modified().unwrap(),
+        )
+    };
+    let before = snapshot();
+    // 中身は同じまま mtime だけ変える。
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    fs::File::options()
+        .write(true)
+        .open(repo.path().join("f"))
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+
+    let unchanged = |what: &str| {
+        assert!(before == snapshot(), "{what} が index を書き戻した");
+    };
+    let reader = RepoReader::open(repo.path()).unwrap();
+    assert!(reader.status().unwrap().unstaged.is_empty());
+    unchanged("status");
+    let diff = reader.diff(DiffTarget::IndexVsWorktree(None)).unwrap();
+    assert!(diff.is_empty());
+    unchanged("diff");
 }

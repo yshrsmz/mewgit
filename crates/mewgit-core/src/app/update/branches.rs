@@ -123,6 +123,7 @@ mod tests {
     };
     use super::*;
     use crate::app::{KeyCode, ListLoad};
+    use crate::git_read::parse_oid;
 
     #[test]
     fn j_and_k_move_the_branch_cursor_without_touching_the_graph() {
@@ -237,7 +238,7 @@ mod tests {
         let mut state = state_with_commits(2);
         // **`fake_oid` のままでは見張れない。** 20 バイト目にだけ index を置くので
         // 短縮 Oid が常に `0000000` になり、別のコミットの Oid を出しても通る。
-        let oid = Oid::from_str("a1b2c3d4e5f60718293a4b5c6d7e8f9001122334").expect("40 桁");
+        let oid = parse_oid("a1b2c3d4e5f60718293a4b5c6d7e8f9001122334").expect("40 桁");
         state.graph.lines[1].commit.oid = oid;
         // WIP 行 → 1 件目 → 2 件目。
         let _ = press(&mut state, 'j');

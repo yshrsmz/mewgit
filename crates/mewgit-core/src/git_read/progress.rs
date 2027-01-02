@@ -8,7 +8,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use super::{InProgressOp, Oid, RefusedReword, RepoReader, Step};
+use super::{parse_oid, InProgressOp, Oid, RefusedReword, RepoReader, Step};
 
 /// `git_dir` に残っている進行中操作。無ければ `None`。
 ///
@@ -88,7 +88,7 @@ impl RepoReader {
         if !reword_message_path(&rebase_dir, &oid).exists() {
             return None;
         }
-        let stopped = self.repo.find_commit(Oid::from_str(&oid).ok()?).ok()?;
+        let stopped = self.repo.find_commit(parse_oid(&oid).ok()?).ok()?;
         let head = self.repo.head().ok()?.peel_to_commit().ok()?;
         let picked = head.id() == stopped.id() || {
             // **メッセージと author だけでは足りない** —— X を cherry-pick したコミット
@@ -176,7 +176,7 @@ fn head_name(dir: &Path) -> Option<String> {
 /// 先頭だけを採る。
 fn head_file(git_dir: &Path, name: &str) -> Option<Oid> {
     let body = fs::read_to_string(git_dir.join(name)).ok()?;
-    Oid::from_str(body.lines().next()?.trim()).ok()
+    parse_oid(body.lines().next()?.trim()).ok()
 }
 
 #[cfg(test)]

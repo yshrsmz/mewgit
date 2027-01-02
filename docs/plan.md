@@ -927,6 +927,7 @@ git の最低版。(2) README とリリースワークフローで 0.1 を切る
 - [x] 通常の push が非 FF で断られたときの案内（「リモートと分かれています。p で取り込むか、上書きするなら P をもう一度」）を、diverged（ahead ≥ 1）のブランチでは `p` を挙げない形にする。`p` は `pull --ff-only` なので通らない（押すと「履歴が分かれています」の通知が出るだけで、壊しはしない）。**塞ぐのに要るのは、`exec_advice`（op と kind だけを見る純粋関数）に、押したブランチの ahead を渡す経路** —— 一覧の行は `exec_finished` の時点で読めるが、「次の `P` が force に上がるかを先読みしない」（01 の「失敗の案内文」）と同じ割れ方をしないか数えてから決める。巻き戻しの force push の PR の 2 回目の `/code-review` が「明らかなバグではない」として外した指摘（2026-10-16） **数えて割れないと決めた**（2026-10-17）—— 判定は述語 `remote::pull_fast_forwards` 1 本で、`push_plan` の断りの文と共有する。理由と受け入れた穴は 01 の「失敗の案内文」
 - [x] `RepoReader::stashes` が `refs/stash` の reflog を `reference_has_log` で確かめずに読む。libgit2 1.9.7 の `reflog()` はファイルが無いと空のファイルを作るので、stash が 1 つも無いリポジトリで `.git/logs/refs/stash` を作っている（ソースで確認。`Upstream.inclusion` の読みで同じ形を塞いだ。02 の「ブランチ一覧」）。git の振る舞いが変わるか（`git stash` は reflog を必ず書くので変わらないはず）は**確かめていない** —— 確かめて、変わらなければ理由を 02 の「stash 一覧」に書いて閉じ、変わるなら `has_log` を先に見る。`watch.rs` の stash の件数の読みも同じ経路。**変わった**（2026-10-17、git 2.56.0）—— stash の一覧は同じだが、`git reflog exists refs/stash` が真になり、`refs/stash/<名前>` の ref が `Not a directory` で作れなくなり、ファイルは `stash clear` でも `gc` でも消えない。reflog の読みを `RepoReader::existing_reflog` 1 本に寄せ、断られた reword の見分けが `logs/HEAD` を作っていた同じ形（`core.logAllRefUpdates=false` のとき）も一緒に塞いだ（02 の「reflog の読み方」）
 - [x] `tests/git_read.rs` の追跡設定の 3 行（`remote add origin …`・`branch.main.remote`・`branch.main.merge`）が 4 箇所に写っている（巻き戻しの force push の PR で `pushed_main` を足した時点で 4 つ目。`/simplify` の reuse が拾い、PR が始めた重複ではないので見送った）。`TestRepo` に寄せるなら、`pushed_main` もその上に組む。**寄せた**（2026-10-23）—— `remote add` を伴わない 2 行の組（ローカル名と merge 先の名前が違う形を含む）も同じ重複だったので一緒に寄せた。設定 2 行は `TestRepo::set_upstream_config(branch, remote, merge)`（merge 先を引数に取るのは、名前の違う形を読み手のテストに入れるため。`testing.md` の #107）、`origin` の登録と `main` の追跡設定の組は `tests/git_read.rs` のローカル関数 `track_origin_main` にした（固定値を持つ fixture なので、共有の `TestRepo` ではなく `pushed_main` と同じ層に置く）。`pushed_main` も後者の上に組んだ。`branches_reads_the_tracking_config_of_an_unregistered_remote` の 2 行は、`merge` を足す前後で `None` → `Some` を見るために分けて書いているので寄せていない
+- [x] SHA-256 のリポジトリ（`git init --object-format=sha256`）を扱う（2027-01-02 にユーザーの依頼）。git2 を 0.22（libgit2 2.0）へ上げ、文字列から `Oid` を読む経路を `parse_oid` に寄せた。CI は全テストを両方の形式で流す（02 の「ID の形式」）
 
 ## MVP 後
 
@@ -951,3 +952,5 @@ git の最低版。(2) README とリリースワークフローで 0.1 を切る
 振る舞いはほぼ変わらない。2/2 は値の解析・上書き・警告という別の関心事で、
 `keys::pane` などの読み方（`'static` の表から `AppState` の表へ）も変わる。1 本にすると
 「dispatch が表から引けているか」と「上書きが表に当たっているか」が同じ差分に混ざる
+
+- [ ] reftable のリポジトリ（`git init --ref-format=reftable`）を扱う。いまは `RepoReader::open` が断る（02 の「open」）。塞ぐのに要るのは、`CHERRY_PICK_HEAD` / `REVERT_HEAD` を ref の側からも引くことと、gitdir のファイルに頼る他の箇所（指紋、reflog の有無、`git_exec` の rebase まわり）を `GIT_DEFAULT_REF_FORMAT=reftable` で全テストを流して洗い出すこと

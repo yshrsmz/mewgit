@@ -18,6 +18,7 @@ mod watch;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
+use git2::ObjectFormat;
 pub use git2::Oid;
 pub use log::LogSession;
 use progress::in_progress;
@@ -29,6 +30,24 @@ pub use watch::{FileStamp, PathStamp, RepoFingerprint};
 /// stash の ref の完全な名前。一覧（reflog）と外の変更の指紋が読む。
 pub(crate) const STASH_REF: &str = "refs/stash";
 
+/// 省略していない 16 進の ID を読む。40 桁なら SHA-1、64 桁なら SHA-256。
+///
+/// **文字列からの `Oid` はここを通す。** `Oid::from_str` と `str::parse` は SHA-1 と
+/// 決めて読むので、SHA-256 のリポジトリの ID を断る（02 の「ID の形式」）。
+/// 桁数だけで形式が決まるので、リポジトリを持たない sequence editor からも呼べる。
+pub fn parse_oid(hex: &str) -> Result<Oid, git2::Error> {
+    let format = match hex.len() {
+        40 => ObjectFormat::Sha1,
+        64 => ObjectFormat::Sha256,
+        len => {
+            return Err(git2::Error::from_str(&format!(
+                "ID は 40 桁か 64 桁のはずが {len} 桁です"
+            )))
+        }
+    };
+    Oid::from_str_ext(hex, format)
+}
+
 /// 短縮 Oid の桁数。`git log --oneline` と同じ 7 桁。
 pub const SHORT_OID: usize = 7;
 
@@ -39,7 +58,7 @@ pub const SHORT_OID: usize = 7;
 /// （`ブランチを作成 (a1b2c3d から)`）を組む（01 の「1 行入力」）。2 本に分けると
 /// 桁数を変えたときに片方だけ古いままになる。
 ///
-/// **`Oid::to_string()` を切り詰めない。** あちらは 40 桁を組んでから 33 桁を捨てる。
+/// **`Oid::to_string()` を切り詰めない。** あちらは全桁（40 か 64）を組んでから捨てる。
 /// グラフは可視行ぶんを毎フレーム作るので、そのぶんの確保がまるごと無駄になる。
 ///
 /// **同じ理由で、ここでも余分な桁を組んでから切らない。** バイト単位に回して
@@ -147,6 +166,9 @@ pub enum GitReadError {
     },
     #[error("{} は bare リポジトリです。ワークツリーのあるリポジトリを指定してください", .path.display())]
     BareRepository { path: PathBuf },
+    /// ref の置き場が `files` ではない（reftable）。理由は 02 の「open」。
+    #[error("{} の ref の形式 {format} には対応していません（files だけに対応）", .path.display())]
+    UnsupportedRefStorage { path: PathBuf, format: String },
     /// HEAD が非 UTF-8 のブランチを指している。他の ref と違って落とすと
     /// detached と区別が付かなくなるので、ここだけはエラーにする（`branches` が返す）。
     #[error("HEAD が指すブランチ名が UTF-8 ではありません")]
@@ -868,7 +890,7 @@ pub struct Step {
 mod tests {
     use std::convert::Infallible;
 
-    use super::{short_oid, BranchList, Head, Oid, RowlessHead, SHORT_OID};
+    use super::{parse_oid, short_oid, BranchList, Head, RowlessHead, SHORT_OID};
     use crate::test_util::{fake_branch, fake_oid};
 
     #[test]
@@ -909,6 +931,18 @@ mod tests {
     }
 
     #[test]
+    fn a_full_hex_id_is_read_in_the_format_its_length_says() {
+        for len in [40, 64] {
+            let hex = "a1b2c3d4".repeat(len / 8);
+            assert_eq!(parse_oid(&hex).expect("読めるはず").to_string(), hex);
+        }
+        // git2 は省略形を 0 で埋めて受け取る。別のコミットを指す ID にしないために断る。
+        for broken in ["", "a1b2c3d", &"a".repeat(41), &"g".repeat(64)] {
+            assert!(parse_oid(broken).is_err(), "{broken}");
+        }
+    }
+
+    #[test]
     fn a_short_oid_is_the_first_seven_hex_digits() {
         // `Oid::to_string()` を切り詰めるのをやめて自前で 16 進を組んでいるので、
         // 桁の並びが git と同じであることを見張る。奇数桁（7）の切り方も含む。
@@ -920,8 +954,9 @@ mod tests {
             "0f1e2d3c4b5a69788796a5b4c3d2e1f001234567",
             "ffffffffffffffffffffffffffffffffffffffff",
             "a1b2c3d4e5f60718293a4b5c6d7e8f9001122334",
+            "a1b2c3d4e5f60718293a4b5c6d7e8f9001122334a1b2c3d4e5f60718293a4b5c",
         ] {
-            let oid = Oid::from_str(hex).expect("40 桁の 16 進");
+            let oid = parse_oid(hex).expect("省略していない 16 進");
             assert_eq!(short_oid(&oid), hex[..SHORT_OID], "{hex}");
         }
     }

@@ -36,7 +36,7 @@ pub enum GitOp {
 - **ハンクの 3 操作は同じ `HunkApply { path, patch, expect }` を箱に入れて持つ。**
   `expect` はハンクを読んだ時点の指紋（02 の `FileDiff::stamp`）で、argv には載らず、
   `Runner` が git を起こす前に照合する（下の「古いハンクの守り」）。3 変種にフィールドを
-  並べると、足すたびに 3 箇所を揃えることになり、しかも `GitOp` が 96 から 104 バイトに
+  並べると、足すたびに 3 箇所を揃えることになり、しかも `GitOp` が（当時 96 から 104 バイトに）
   伸びて `Cmd` の大きさの規則（01 の「`Cmd`」）が数え直しになる（実測 2026-10-03、64bit）。
   最初の版は `expect` だけを箱に入れていた（`/simplify` の simplification と altitude が
   独立に拾った）

@@ -52,6 +52,15 @@ impl RepoReader {
             path: path.to_path_buf(),
             source,
         })?;
+        // reftable は断る（02 の「open」）。`git2` は開けてしまうが、進行中操作を見落とす。
+        if let Ok(format) = repo.config()?.get_string("extensions.refstorage") {
+            if format != "files" {
+                return Err(GitReadError::UnsupportedRefStorage {
+                    path: repo.path().components().collect(),
+                    format,
+                });
+            }
+        }
         // 見つかったリポジトリのパスを添える。引数のサブディレクトリを返すと
         // 「そのディレクトリが bare だ」と読めてしまう。
         let workdir = repo
@@ -85,7 +94,10 @@ impl RepoReader {
     /// 変える（02 の「reflog の読み方」）。直呼びは `clippy.toml` の `disallowed-methods` で
     /// 断る。確かめてから読むまでのあいだに外でファイルが消えると作ってしまう窓は残る。
     #[allow(clippy::disallowed_methods)]
-    pub(super) fn existing_reflog(&self, name: &str) -> Result<Option<git2::Reflog>, git2::Error> {
+    pub(super) fn existing_reflog(
+        &self,
+        name: &str,
+    ) -> Result<Option<git2::Reflog<'_>>, git2::Error> {
         if !self.repo.reference_has_log(name)? {
             return Ok(None);
         }
@@ -116,9 +128,8 @@ impl RepoReader {
 
         for name in names.iter() {
             // 名前が非 UTF-8 のリモートは `git_exec` の argv にも載せられないので落とす。
-            // git2 0.21 から `Err`（非 UTF-8）と `Ok(None)`（NULL 要素）が分かれたが、
-            // どちらも「名前として使えない」なので同じく落とす。
-            let Ok(Some(name)) = name else { continue };
+            // `Err` が非 UTF-8 そのもの。
+            let Ok(name) = name else { continue };
             let remote = self.repo.find_remote(name)?;
             // URL は表示と `auth` の解析にしか使わないので、非 UTF-8 でもリモート自体は
             // 消さずに lossy で残す。
@@ -357,7 +368,7 @@ impl RepoReader {
     /// `reflog` は取り込みを確かめるブランチの完全な ref 名。`None` なら確かめない
     /// （[`Inclusion::Unchecked`]。HEAD 以外の行）。
     fn tracking(&self, local: Oid, upstream: &git2::Branch<'_>, reflog: Option<&str>) -> Tracking {
-        let (Ok(Some(name)), Ok(tracking_ref), Some(oid)) = (
+        let (Ok(name), Ok(tracking_ref), Some(oid)) = (
             upstream.name(),
             upstream.get().name(),
             upstream.get().target(),

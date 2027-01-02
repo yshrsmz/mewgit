@@ -11,6 +11,8 @@
 
 書き込みは一切行わない。ステージ操作も含めて `git_exec` に委譲する（ハンク単位のステージは `git apply --cached` を使うため）。
 
+**index の stat の直しも書き込みに数える。** libgit2 2.0 の status と index ↔ ワークツリーの diff は、既定では stat の古い項目を直して index を書き戻す（`git status` と同じ。git2 0.22 の CHANGELOG）。mewgit は定期的に status を読むので、書くとユーザーの git と `index.lock` を取り合い、指紋に入れている index の mtime も自分で動かす。`status` と `diff` は `update_index(false)` で切る。
+
 ## API
 
 ```rust
@@ -22,7 +24,7 @@ pub struct RepoReader {
 }
 
 impl RepoReader {
-    pub fn open(path: &Path) -> Result<Self, GitReadError>;
+    pub fn open(path: &Path) -> Result<Self, GitReadError>;         // SHA-1 / SHA-256 のどちらも（下の「ID の形式」）
     pub fn workdir(&self) -> &Path;                                 // ワークツリーのルート
     pub fn remotes(&self) -> Result<Vec<Remote>, GitReadError>;     // name, url（生の値）, head_branch
     pub fn refs(&self) -> Result<RefIndex, GitReadError>;           // Oid → Vec<RefLabel>。リモート追跡ブランチとタグだけ
@@ -39,7 +41,18 @@ impl RepoReader {
 ```
 
 git2 の呼び出しはどれも壊れたリポジトリや I/O エラーで失敗しうるので、参照系も含めてすべて `Result` を返す。
-進行中操作の検出（`in_progress`）は自由関数で、`Result` を返さない。`.git/` のファイルの有無を見るだけで、読めないことと「進行中の操作は無い」を区別しても出し分けが無いため（下の「進行中操作の検出」）。`status()` の中で呼ばれる。
+`parse_oid(&str) -> Result<Oid, git2::Error>` は自由関数（下の「ID の形式」）。
+進行中操作の検出（`in_progress`）も自由関数で、`Result` を返さない。`.git/` のファイルの有無を見るだけで、読めないことと「進行中の操作は無い」を区別しても出し分けが無いため（下の「進行中操作の検出」）。`status()` の中で呼ばれる。
+
+### ID の形式
+
+SHA-1（16 進で 40 桁）と SHA-256（64 桁。`git init --object-format=sha256`）のリポジトリを、同じコードで扱う。git2 0.22（libgit2 2.0）が `extensions.objectFormat` を読み、`Oid` が自分の形式を持つので、git2 から受け取った `Oid` はそのまま使える。git2 0.21 は既定では SHA-256 を開けず、起動時に `unknown object format 'sha256'` で落ちていた。
+
+- **文字列から `Oid` を作るのは `parse_oid` だけ。** `git2::Oid::from_str` と `str::parse` は SHA-1 と決めて読む。進行中操作のファイル（`MERGE_HEAD` など）では読めない行を「無い」と扱うので、取り違えると **SHA-256 のリポジトリだけ進行中操作が黙って消え**、書き込みの拒否（01）が外れる。interactive rebase の plan（JSON の 16 進。03）も同じ関数で読む。`from_str` は `clippy.toml` の `disallowed-methods` で断る（`str::parse` は型で決まるので断れない）
+- **形式は桁数で決める。** 読むのは git か自分が書いた省略していない ID だけなので、40 か 64 のどちらかになる。リポジトリの形式を引数に取ると、リポジトリを開かない sequence editor まで運ぶことになる。省略形は断る —— git2 は 0 で埋めて受け取り、別の ID になる
+- 短縮 ID はどちらの形式も先頭 7 桁
+- **CI は全テストを 2 回流す。** 2 回目は `GIT_DEFAULT_HASH=sha256` を付けて、`TestRepo` が作るリポジトリを SHA-256 にする。素の `cargo test` でも落ちるよう、形式を取り違えうる経路には `TestRepo::init_sha256` のテストを置く。fixture に ID を手で書くときは桁数をリポジトリに合わせる
+- **git 自身の対応は版による。** git 2.43.0（Ubuntu 24.04）は SHA-256 のリポジトリで `git stash push` が `Cannot save the current status` で落ちる（端末で叩いても同じ）。2.56.1 では通る（実測 2027-01-02）。mewgit は git の stderr をそのまま出すだけで、手前では断らない
 
 ### open
 

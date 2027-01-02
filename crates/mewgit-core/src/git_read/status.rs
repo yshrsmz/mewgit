@@ -16,7 +16,9 @@ impl RepoReader {
     /// 状態の正しい表現なので、どちらかに寄せない。
     pub fn status(&self) -> Result<WorktreeSnapshot, GitReadError> {
         let mut opts = StatusOptions::new();
-        opts.include_untracked(true)
+        // index を書き戻させない。既定では stat の古い項目を直して書く（02 の「責務」）。
+        opts.update_index(false)
+            .include_untracked(true)
             // 切ると新しいディレクトリが 1 行にまとまり、中のファイルを個別に
             // stage できない。
             .recurse_untracked_dirs(true)

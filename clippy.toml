@@ -1,3 +1,4 @@
 disallowed-methods = [
     { path = "git2::Repository::reflog", reason = "reflog のファイルが無いと空のファイルを作る。RepoReader::existing_reflog で読む（02 の「reflog の読み方」）" },
+    { path = "git2::Oid::from_str", reason = "SHA-1 と決めて読む。git_read::parse_oid で読む（02 の「ID の形式」）" },
 ]

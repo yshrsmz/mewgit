@@ -251,7 +251,7 @@ mod tests {
     fn msg_stays_small() {
         // `Msg::Key` は 1 打鍵ごとに作られるが、enum のサイズは最大変種で決まる。
         // Box を外したり大きい payload を直に持たせると 300 バイト超になるので、
-        // 上限で見張る（実測値は 64bit で 96）。
+        // 上限で見張る（実測値は 64bit で 112）。
         let size = std::mem::size_of::<Msg>();
         assert!(size <= 128, "Msg が大きすぎます: {size} バイト");
     }

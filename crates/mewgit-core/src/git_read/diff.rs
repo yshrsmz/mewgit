@@ -33,7 +33,9 @@ impl RepoReader {
             DiffTarget::IndexVsWorktree(_) => {
                 // untracked の中身も出す。出さないと worktree ペインで untracked を
                 // 選んでも diff が空になる。
-                opts.include_untracked(true)
+                // index を書き戻させない（`status` と同じ。02 の「責務」）。
+                opts.update_index(false)
+                    .include_untracked(true)
                     .recurse_untracked_dirs(true)
                     .show_untracked_content(true);
                 self.repo.diff_index_to_workdir(None, Some(&mut opts))?

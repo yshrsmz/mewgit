@@ -170,7 +170,7 @@ pub(crate) struct SequenceInput {
 mod oid_hex {
     use serde::{Deserialize, Deserializer, Serializer};
 
-    use crate::git_read::Oid;
+    use crate::git_read::{parse_oid, Oid};
 
     pub fn serialize<S: Serializer>(oid: &Oid, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_str(oid)
@@ -178,7 +178,7 @@ mod oid_hex {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Oid, D::Error> {
         let hex = String::deserialize(deserializer)?;
-        hex.parse().map_err(serde::de::Error::custom)
+        parse_oid(&hex).map_err(serde::de::Error::custom)
     }
 }
 

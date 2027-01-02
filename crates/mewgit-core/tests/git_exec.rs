@@ -13,7 +13,7 @@ use mewgit_core::git_exec::{
     ExecError, ExecErrorKind, GitOp, LocalBranch, PrSource, RebaseAction, RebaseEntry, RebasePlan,
     Runner,
 };
-use mewgit_core::git_read::Oid;
+use mewgit_core::git_read::{parse_oid, Oid};
 use mewgit_core::test_util::{
     fake_fork_source, fake_pr_checkout, fake_target, wait_for_pid, wait_until_gone, BareRepo, Fake,
     TestRepo, FAKE_FORK_URL,
@@ -475,7 +475,7 @@ async fn the_reason_of_a_failure_is_the_line_git_wrote_it_on() {
 
     // **最初であって最後ではない** —— 最後は `fatal: cherry-pick failed`。
     let err = runner
-        .run(&GitOp::CherryPick(vec![side.parse().expect("oid")]))
+        .run(&GitOp::CherryPick(vec![parse_oid(&side).expect("oid")]))
         .await
         .expect_err("上書きされるので断るはずです");
     let (_, stderr) = failure_output(&err);
@@ -688,7 +688,7 @@ async fn reverting_a_merge_keeps_the_parent_named_by_mainline() {
 
     repo.runner()
         .run(&GitOp::Revert {
-            oids: vec![merge.trim().parse().expect("oid ではありません")],
+            oids: vec![parse_oid(&merge).expect("oid ではありません")],
             mainline: Some(1),
         })
         .await

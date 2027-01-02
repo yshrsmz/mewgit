@@ -89,3 +89,8 @@ jobs:
       # の側（`mewgit-tui` の `runtime.rs`）を test-util なしで見るのは release.yml の macOS ビルドだけ
       - run: cargo clippy -p mewgit --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # テストの作るリポジトリを SHA-256 にして、同じテストをもう一度流す
+      # （02 の「ID の形式」）。ビルドは上の使い回しなので、増えるのは実行時間だけ。
+      - run: cargo test --workspace --locked
+        env:
+          GIT_DEFAULT_HASH: sha256

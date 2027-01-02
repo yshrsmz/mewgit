@@ -952,3 +952,5 @@ git の最低版。(2) README とリリースワークフローで 0.1 を切る
 振る舞いはほぼ変わらない。2/2 は値の解析・上書き・警告という別の関心事で、
 `keys::pane` などの読み方（`'static` の表から `AppState` の表へ）も変わる。1 本にすると
 「dispatch が表から引けているか」と「上書きが表に当たっているか」が同じ差分に混ざる
+
+- [ ] reftable のリポジトリ（`git init --ref-format=reftable`）を扱う。いまは `RepoReader::open` が断る（02 の「open」）。塞ぐのに要るのは、`CHERRY_PICK_HEAD` / `REVERT_HEAD` を ref の側からも引くことと、gitdir のファイルに頼る他の箇所（指紋、reflog の有無、`git_exec` の rebase まわり）を `GIT_DEFAULT_REF_FORMAT=reftable` で全テストを流して洗い出すこと

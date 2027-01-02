@@ -39,6 +39,28 @@ fn open_rejects_a_bare_repository() {
 }
 
 #[test]
+fn open_rejects_a_reftable_repository() {
+    // git 2.45 より前は reftable を作れないので、設定だけを書く。見るのは `open` の
+    // 判定で、ref は読まない。`files` と書いてあるものは通す。
+    let repo = TestRepo::init();
+    repo.git(&["config", "core.repositoryFormatVersion", "1"]);
+    let config = repo.path().join(".git/config");
+    let base = fs::read_to_string(&config).unwrap();
+    let open_as = |format: &str| {
+        let body = format!("{base}[extensions]\n\trefstorage = {format}\n");
+        fs::write(&config, body).unwrap();
+        RepoReader::open(repo.path())
+    };
+
+    assert!(open_as("files").is_ok());
+    let err = open_as("reftable").unwrap_err();
+    assert!(
+        matches!(&err, GitReadError::UnsupportedRefStorage { format, .. } if format == "reftable"),
+        "予期しないエラーです: {err:?}"
+    );
+}
+
+#[test]
 fn open_fails_outside_a_repository() {
     // `discover` は上に辿るので、ワークスペース内ではなく一時ディレクトリで試す。
     let dir = tempfile::tempdir().unwrap();

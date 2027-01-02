@@ -369,7 +369,7 @@ impl ExecError {
 /// [`GitOp::DiscardHunk`]）。
 ///
 /// **3 変種で同じものを持つので 1 つにまとめ、丸ごと箱に入れる。** 裸で並べると
-/// `GitOp` が 96 から 104 バイトに伸び、`Cmd` の大きさの規則（01 の「`Cmd`」。
+/// `GitOp` が伸び（当時 96 から 104 バイト）、`Cmd` の大きさの規則（01 の「`Cmd`」。
 /// `cmd_stays_small`）が数え直しになる（実測 2026-10-03）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HunkApply {

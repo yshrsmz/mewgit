@@ -52,6 +52,15 @@ impl RepoReader {
             path: path.to_path_buf(),
             source,
         })?;
+        // reftable は断る（02 の「open」）。`git2` は開けてしまうが、進行中操作を見落とす。
+        if let Ok(format) = repo.config()?.get_string("extensions.refstorage") {
+            if format != "files" {
+                return Err(GitReadError::UnsupportedRefStorage {
+                    path: repo.path().components().collect(),
+                    format,
+                });
+            }
+        }
         // 見つかったリポジトリのパスを添える。引数のサブディレクトリを返すと
         // 「そのディレクトリが bare だ」と読めてしまう。
         let workdir = repo

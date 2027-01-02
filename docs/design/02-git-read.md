@@ -59,6 +59,7 @@ SHA-1（16 進で 40 桁）と SHA-256（64 桁。`git init --object-format=sha2
 - `Repository::discover` で探す。リポジトリのサブディレクトリを渡されても開けるようにするため
 - bare リポジトリは `GitReadError::BareRepository` で拒否する。status / diff / checkout がいずれも
   ワークツリー前提で、開けても何もできない
+- **ref の置き場が `files` 以外（`git init --ref-format=reftable`）は `GitReadError::UnsupportedRefStorage` で拒否する。** libgit2 1.9 は開けずに断っていたが、2.0 は開く。ただし reftable では git が `CHERRY_PICK_HEAD` / `REVERT_HEAD` を gitdir のファイルに書かないので、止まった cherry-pick / revert を「進行中は無い」と読み、書き込みの拒否（01）が外れる（実測 2027-01-02、git 2.56.1。`/code-review` が拾った）。対応するなら下の「進行中操作の検出」から直す（plan.md の「MVP 後」）
 - `workdir()` は `discover` が見つけたワークツリーのルート。`app` の `RepoInfo.path` と
   `git_exec` の cwd はこれを使う（引数で渡されたパスそのものではない）
 
@@ -1037,6 +1038,7 @@ stage 0 の blob、HEAD のツリーにある blob）を組む。HEAD 側は sta
 pub enum GitReadError {
     Open { path: PathBuf, source: git2::Error },
     BareRepository { path: PathBuf },
+    UnsupportedRefStorage { path: PathBuf, format: String },   // reftable（上の「open」）
     NonUtf8Head,
     ReaderGone,
     Git(git2::Error),

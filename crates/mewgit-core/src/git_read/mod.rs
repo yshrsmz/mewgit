@@ -166,6 +166,9 @@ pub enum GitReadError {
     },
     #[error("{} は bare リポジトリです。ワークツリーのあるリポジトリを指定してください", .path.display())]
     BareRepository { path: PathBuf },
+    /// ref の置き場が `files` ではない（reftable）。理由は 02 の「open」。
+    #[error("{} の ref の形式 {format} には対応していません（files だけに対応）", .path.display())]
+    UnsupportedRefStorage { path: PathBuf, format: String },
     /// HEAD が非 UTF-8 のブランチを指している。他の ref と違って落とすと
     /// detached と区別が付かなくなるので、ここだけはエラーにする（`branches` が返す）。
     #[error("HEAD が指すブランチ名が UTF-8 ではありません")]

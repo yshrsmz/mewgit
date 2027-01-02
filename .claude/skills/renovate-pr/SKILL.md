@@ -5,7 +5,7 @@ description: mewgit の Renovate PR を確かめてマージする手順（1 本
 
 # Renovate の PR を処理する
 
-**先に `.claude/rules/dependencies.md` を読む**（14 日ルール、`cargo update` の範囲、crates.io の叩き方）。
+**先に `.claude/rules/dependencies.md` を読む**（7 日ルール、`cargo update` の範囲、crates.io の叩き方）。
 
 - **Renovate の PR は 1 本ずつビルドして確かめる。「マージできる」と「壊れない」は別。**
   依存更新の PR は互いに依存することがある —— #26（crossterm 0.29）と #28（ratatui

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/yshrsmz/mewgit/compare/v0.1.3...v0.1.4) (2027-01-02)
+
+
+### Features
+
+* **git_read:** SHA-256 のリポジトリを扱う ([#237](https://github.com/yshrsmz/mewgit/issues/237)) ([6ba2032](https://github.com/yshrsmz/mewgit/commit/6ba2032e7c542569181d3c7f47efc4898ae514dc))
+
 ## [0.1.3](https://github.com/yshrsmz/mewgit/compare/v0.1.1...v0.1.3) (2026-10-23)
 
 

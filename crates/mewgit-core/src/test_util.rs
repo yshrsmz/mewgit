@@ -230,14 +230,13 @@ impl TestRepo {
 
     /// [`diverged`](Self::diverged) の形を、空のリポジトリの上に作る。
     pub fn diverge(self) -> (Self, Oid, Oid) {
-        let repo = self;
-        repo.commit_file("f", "base");
-        repo.git(&["switch", "-c", "side"]);
-        let first = repo.commit_file("f", "side");
-        let second = repo.commit_file("g", "side2");
-        repo.git(&["switch", "main"]);
-        repo.commit_file("f", "main");
-        (repo, first, second)
+        self.commit_file("f", "base");
+        self.git(&["switch", "-c", "side"]);
+        let first = self.commit_file("f", "side");
+        let second = self.commit_file("g", "side2");
+        self.git(&["switch", "main"]);
+        self.commit_file("f", "main");
+        (self, first, second)
     }
 
     /// ワークツリーのルート。

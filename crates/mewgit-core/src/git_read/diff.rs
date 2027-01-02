@@ -38,6 +38,7 @@ impl RepoReader {
                     .include_untracked(true)
                     .recurse_untracked_dirs(true)
                     .show_untracked_content(true);
+                #[allow(clippy::disallowed_methods)]
                 self.repo.diff_index_to_workdir(None, Some(&mut opts))?
             }
             DiffTarget::HeadVsIndex(_) => {

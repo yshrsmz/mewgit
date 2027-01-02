@@ -126,42 +126,29 @@ async fn start_rewording_both(repo: &TestRepo, runner: &Runner, first: Oid, seco
 }
 
 #[tokio::test]
-async fn rewords_survive_continue_in_a_sha256_repository() {
-    // plan は JSON の 16 進で sequence editor に渡る。形式を取り違えると
-    // rebase を始めた時点で断られ、コンフリクトまで届かない（02 の「ID の形式」）。
-    let (repo, first, second) = TestRepo::init_sha256().diverge();
-    let runner = runner(&repo);
-    start_rewording_both(&repo, &runner, first, second).await;
-
-    repo.write_worktree_file("f", b"resolved\n");
-    repo.git(&["add", "f"]);
-    runner
-        .run(&GitOp::RebaseContinue { reword: None })
-        .await
-        .expect("解消したので最後まで通るはずです");
-
-    assert_eq!(messages(&repo, "main"), ["#42 only", "side new"]);
-}
-
-#[tokio::test]
 async fn rewords_survive_continue() {
     // **行頭の `#` も残る**（`core.commentChar` を continue にも載せている。03）。
     // continue は `RebaseInteractive` とは別の `GitOp` なので、`GIT_EDITOR` を
     // rebase の開始にだけ載せると、止まった reword も後ろの reword も元のメッセージの
     // まま通る（03）。
-    let (repo, first, second) = TestRepo::diverged();
-    let runner = runner(&repo);
-    start_rewording_both(&repo, &runner, first, second).await;
+    //
+    // SHA-256 でも踏む。plan は JSON の 16 進で sequence editor に渡るので、形式を
+    // 取り違えると rebase を始めた時点で断られる（02 の「ID の形式」）。
+    for repo in [TestRepo::init(), TestRepo::init_sha256()] {
+        let (repo, first, second) = repo.diverge();
+        let runner = runner(&repo);
+        start_rewording_both(&repo, &runner, first, second).await;
 
-    repo.write_worktree_file("f", b"resolved\n");
-    repo.git(&["add", "f"]);
-    runner
-        .run(&GitOp::RebaseContinue { reword: None })
-        .await
-        .expect("解消したので最後まで通るはずです");
+        repo.write_worktree_file("f", b"resolved\n");
+        repo.git(&["add", "f"]);
+        runner
+            .run(&GitOp::RebaseContinue { reword: None })
+            .await
+            .expect("解消したので最後まで通るはずです");
 
-    assert_eq!(messages(&repo, "main"), ["#42 only", "side new"]);
-    assert!(!repo.path().join(".git/rebase-merge").exists());
+        assert_eq!(messages(&repo, "main"), ["#42 only", "side new"]);
+        assert!(!repo.path().join(".git/rebase-merge").exists());
+    }
 }
 
 #[tokio::test]

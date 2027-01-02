@@ -1,4 +1,6 @@
 disallowed-methods = [
     { path = "git2::Repository::reflog", reason = "reflog のファイルが無いと空のファイルを作る。RepoReader::existing_reflog で読む（02 の「reflog の読み方」）" },
     { path = "git2::Oid::from_str", reason = "SHA-1 と決めて読む。git_read::parse_oid で読む（02 の「ID の形式」）" },
+    { path = "git2::Repository::statuses", reason = "既定では index を書き戻す。RepoReader::status で読む（02 の「責務」）" },
+    { path = "git2::Repository::diff_index_to_workdir", reason = "既定では index を書き戻す。RepoReader::diff で読む（02 の「責務」）" },
 ]

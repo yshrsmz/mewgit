@@ -11,7 +11,7 @@
 
 書き込みは一切行わない。ステージ操作も含めて `git_exec` に委譲する（ハンク単位のステージは `git apply --cached` を使うため）。
 
-**index の stat の直しも書き込みに数える。** libgit2 2.0 の status と index ↔ ワークツリーの diff は、既定では stat の古い項目を直して index を書き戻す（`git status` と同じ。git2 0.22 の CHANGELOG）。mewgit は定期的に status を読むので、書くとユーザーの git と `index.lock` を取り合い、指紋に入れている index の mtime も自分で動かす。`status` と `diff` は `update_index(false)` で切る。
+**index の stat の直しも書き込みに数える。** libgit2 2.0 の status と index ↔ ワークツリーの diff は、既定では stat の古い項目を直して index を書き戻す（`git status` と同じ。git2 0.22 の CHANGELOG）。mewgit は定期的に status を読むので、書くとユーザーの git と `index.lock` を取り合い、指紋に入れている index の mtime も自分で動かす。`status` と `diff` は `update_index(false)` で切り、`Repository::statuses` と `diff_index_to_workdir` のほかからの直呼びは `clippy.toml` の `disallowed-methods` で断る。
 
 ## API
 

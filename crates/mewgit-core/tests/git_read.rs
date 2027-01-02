@@ -912,8 +912,8 @@ fn branches_reports_the_upstream_and_how_far_it_diverged() {
     let repo = TestRepo::init();
     repo.commit("first");
     track_origin_main(&repo);
-    let base = repo.head_oid().to_string();
-    repo.git(&["update-ref", "refs/remotes/origin/main", &base]);
+    let base = repo.head_oid();
+    repo.git(&["update-ref", "refs/remotes/origin/main", &base.to_string()]);
     // ローカルだけを 2 つ進める。
     repo.commit("second");
     repo.commit("third");
@@ -929,7 +929,7 @@ fn branches_reports_the_upstream_and_how_far_it_diverged() {
         main.upstream,
         Some(Upstream {
             name: "origin/main".to_string(),
-            oid: parse_oid(&base).unwrap(),
+            oid: base,
             inclusion: Inclusion::Included,
         })
     );
@@ -1576,21 +1576,17 @@ fn a_sha256_repository_is_read_with_full_length_ids() {
 fn an_operation_in_progress_is_found_in_a_sha256_repository() {
     // 64 桁を SHA-1 と読むと「進行中は無い」に化け、書き込みの拒否（01）が外れる。
     let (repo, first, second) = TestRepo::init_sha256().diverge();
-    let progress = || {
-        RepoReader::open(repo.path())
-            .unwrap()
-            .status()
-            .unwrap()
-            .progress
-    };
     assert!(!repo.try_git(&["cherry-pick", &first.to_string()]));
     assert_eq!(
-        progress(),
+        progress_of(repo.path()),
         Some(InProgressOp::CherryPick { oid: Some(first) })
     );
     repo.git(&["cherry-pick", "--abort"]);
     assert!(!repo.try_git(&["merge", "side"]));
-    assert_eq!(progress(), Some(InProgressOp::Merge { oid: second }));
+    assert_eq!(
+        progress_of(repo.path()),
+        Some(InProgressOp::Merge { oid: second })
+    );
 }
 
 #[test]
@@ -1600,10 +1596,13 @@ fn reading_never_writes_the_index_back() {
     let repo = TestRepo::init();
     repo.commit_file("f", "one");
     let index = repo.path().join(".git/index");
-    let before = (
-        fs::read(&index).unwrap(),
-        fs::metadata(&index).unwrap().modified().unwrap(),
-    );
+    let snapshot = || {
+        (
+            fs::read(&index).unwrap(),
+            fs::metadata(&index).unwrap().modified().unwrap(),
+        )
+    };
+    let before = snapshot();
     // 中身は同じまま mtime だけ変える。
     let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
     fs::File::options()
@@ -1614,11 +1613,7 @@ fn reading_never_writes_the_index_back() {
         .unwrap();
 
     let unchanged = |what: &str| {
-        let after = (
-            fs::read(&index).unwrap(),
-            fs::metadata(&index).unwrap().modified().unwrap(),
-        );
-        assert!(before == after, "{what} が index を書き戻した");
+        assert!(before == snapshot(), "{what} が index を書き戻した");
     };
     let reader = RepoReader::open(repo.path()).unwrap();
     assert!(reader.status().unwrap().unstaged.is_empty());

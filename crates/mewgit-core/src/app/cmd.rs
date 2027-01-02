@@ -111,8 +111,8 @@ pub enum Cmd {
     /// （01 の「`RepoInfo.target` を埋める」）。
     ///
     /// **`Box` に載せない。** [`Msg`](super::Msg) と違って `Cmd` の大きさを決めて
-    /// いるのは [`Cmd::Exec`]（`GitOp` が 112 バイト）で、[`RepoTarget`] は 80 バイト。
-    /// 箱に入れても 112 のまま（実測）なので、ヒープ確保と間接参照が増えるだけになる。
+    /// いるのは [`Cmd::Exec`]で、[`RepoTarget`] は `GitOp` より小さい。
+    /// 箱に入れても `Cmd` は縮まないので、ヒープ確保と間接参照が増えるだけになる。
     ResolveAccount(RepoTarget),
     /// そのホストの login 一覧だけを引き直す（01 の「候補の取り直し」）。
     ///
@@ -159,10 +159,7 @@ pub enum Cmd {
     /// `state.repo.target` と `state.account` から読む（[`Cmd::FetchPrList`] と
     /// 同じ）。運ぶのはモーダルが打たせた字だけ。
     ///
-    /// **`Box` に入れてある。** 入れた時点（2026-09-21）では `CreatePr`（104 バイト）が
-    /// [`Cmd::Exec`] の運ぶ `GitOp`（当時 96）より大きかった。分け目は「`GitOp` より
-    /// 大きいか」で、いまの `GitOp`（112。`Oid` が SHA-256 の幅になった）なら裸でも
-    /// `Cmd` は伸びないが、外しても得るものが無いので残している（01 の「`Cmd`」）。
+    /// **`Box` に入れてある**理由は 01 の「`Cmd`」。
     CreatePr(Box<CreatePr>),
     /// `gh browse <番号>` でブラウザに渡す（01 の「`o`（ブラウザで開く）」）。
     ///
@@ -255,21 +252,19 @@ fn flatten_into(cmd: Cmd, out: &mut Vec<Cmd>) {
 
 #[cfg(test)]
 mod tests {
+    use std::mem::size_of;
+
     use super::*;
 
     #[test]
     fn cmd_stays_small() {
-        // **`ResolveAccount` の doc が書いている「箱に入れても変わらない」の見張り。**
-        // 大きさを決めているのは `Exec(GitOp)` で、`RepoTarget`（80 バイト）も
-        // `RemoteUrl`（80 バイト）もそれより小さいから裸で載せている。`GitOp` が
-        // 伸びればここが落ちて、その断定を数え直すことになる（実測値は 64bit で 112。
-        // `Push` の `lease` が `Oid` を持つ）。
-        // `Msg` 側の `msg_stays_small` と同じ形。
-        //
-        // つまりこの assert は「`GitOp` より大きいものは箱へ」という規則の
-        // enforcement でもある（`HunkApply` と `PrCheckout` は箱に入れてある）。
-        let size = std::mem::size_of::<Cmd>();
-        assert!(size <= 112, "Cmd が大きすぎます: {size} バイト");
+        // **「`GitOp` より大きいものは箱へ」の見張り**（01 の「`Cmd`」）。大きさを
+        // 決めているのは `Exec(GitOp)` で、それより小さい `RepoTarget` と `RemoteUrl` は
+        // 裸で載せている。`Msg` 側の `msg_stays_small` と同じ形。
+        let (cmd, op) = (size_of::<Cmd>(), size_of::<GitOp>());
+        assert!(cmd <= op, "Cmd が GitOp より大きい: {cmd} > {op} バイト");
+        // `GitOp` 自身が伸びたら、裸のままでよいかを数え直す（実測値は 64bit で 112）。
+        assert!(op <= 112, "GitOp が大きすぎます: {op} バイト");
     }
 
     #[test]

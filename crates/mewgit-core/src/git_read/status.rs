@@ -14,6 +14,7 @@ impl RepoReader {
     ///
     /// 同じファイルが staged と unstaged の両方に出ることがある。一部だけ stage した
     /// 状態の正しい表現なので、どちらかに寄せない。
+    #[allow(clippy::disallowed_methods)] // `update_index(false)` を付けて呼ぶ。
     pub fn status(&self) -> Result<WorktreeSnapshot, GitReadError> {
         let mut opts = StatusOptions::new();
         // index を書き戻させない。既定では stat の古い項目を直して書く（02 の「責務」）。
